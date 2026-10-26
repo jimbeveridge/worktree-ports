@@ -1,6 +1,7 @@
 # worktree-ports
 
-Give every git worktree its own stable block of local ports, so the dev servers of two checkouts never collide.
+Give every git worktree its own stable block of local ports, and its own file paths, so the dev servers of two
+checkouts never collide.
 
 [![npm](https://img.shields.io/npm/v/worktree-ports)](https://www.npmjs.com/package/worktree-ports)
 [![CI](https://github.com/jimbeveridge/worktree-ports/actions/workflows/ci.yml/badge.svg)](https://github.com/jimbeveridge/worktree-ports/actions/workflows/ci.yml)
@@ -22,6 +23,12 @@ checkout together with the values built from them (origins, URLs). `worktree-por
 own ports. They stay the same on every run, never clash with another checkout of any repository on the machine, and
 leave the main checkout and CI on the ports your project already uses.
 
+Files clash the same way. A login cache, a local database, a log or state directory kept at a fixed path is shared by
+every checkout, so one worktree overwrites another's. The same templates that render ports render paths: `{name}` is
+`main` in the main checkout and the worktree's own name in a linked one, so
+`"WORKTREE_TOKEN_FILE": "{home}/.myapp/token-{name}.json"` gives each checkout a stable file of its own. The app reads one
+variable and never has to work out which worktree it is in or where its files live.
+
 ## Quick start
 
 Install it as a dev dependency, or run it with `npx`:
@@ -42,10 +49,14 @@ Describe your servers in `worktree-ports.json` at the root of your project's rep
   "env": {
     "WORKTREE_API_ADDR": "127.0.0.1:{api}",
     "WORKTREE_API_ORIGIN": "http://127.0.0.1:{api}",
-    "WORKTREE_ROOT": "{root}"
+    "WORKTREE_ROOT": "{root}",
+    "WORKTREE_STATE_DIR": "{home}/.myapp/{name}"
   }
 }
 ```
+
+`WORKTREE_STATE_DIR` is a per-checkout path rather than a port: `~/.myapp/main` in the main checkout, `~/.myapp/app-feat`
+in the worktree below. The tool only renders the path; the app creates it.
 
 Wrap each dev script with `exec`, which runs the command with those variables set. `--port <service>` also sets `PORT`
 to that service's port, for that process only:
@@ -113,6 +124,11 @@ starting point.
   - Where a server or tool reads a fixed name (`API_ORIGIN`, `VITE_API_URL`), have it read the `WORKTREE_` name
     instead, or copy the value across where it is loaded (`VITE_API_URL: process.env.WORKTREE_API_ORIGIN` in the
     bundler config, say).
+- [ ] **Give per-checkout files their own path.** Look for files every checkout writes to one fixed place: a CLI login
+      or token cache, a local database file, logs, a state or upload directory. Render each as an `env` path with
+      `{name}` in it (`"WORKTREE_DB_FILE": "{home}/.myapp/db-{name}.sqlite"`), or under `{root}` when it can live in the
+      checkout (and is gitignored), and have the app read that variable instead of building the path itself. `{name}` is
+      unique among one repository's worktrees, not across separate clones; use `{root}` where that matters.
 - [ ] **Choose how each server gets its own port.** Every process run under `exec` receives the whole `env` map, so a
       server's own port must not come from a name another server also reads. For a server that reads `PORT` (Next.js and
       many other dev servers), start it with `exec --port <service>`, which sets `PORT` for that process only. `PORT`
